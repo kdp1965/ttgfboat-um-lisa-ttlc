@@ -36,27 +36,43 @@ SUCH DAMAGE.
 //                          |   tt_um_pettit_lisa    |
 //          On              |                        |
 //         Reset            |ui_in             uo_out|
-//           |          pa0 | 0                    0 | pb0
+//           |          pa0 | 0                    0 | pb0 / baud_ref
 //           |          pa1 | 1                    1 | pb1
 //     baud  |          pa2 | 2                    2 | pb2
 //      div -+     rx / pa3 | 3                    3 | pb3
 //           |          pa4 | 4                    4 | pb4 / tx
 //           |          pa5 | 5                    5 | pb5
 //           |          pa6 | 6                    6 | pb6
-//           baud_set / pa7 | 7                    7 | pb7 / baud_ref
+//           baud_set / pa7 | 7                    7 | pb7 / spi cs1
 //                          |                        |
 //                          |                   uio  |
-//                          |                      0 | cs    / ce_latch
-//                          |                      1 | mosi  / dq1 / ce0
-//                          |                      2 | miso  / dq2 / ce1
+//                          |                      0 | ce0  / ce_latch (mode 3)
+//                          |                      1 | sio0 (mosi) / ce0 while uio[0] strobes
+//                          |                      2 | sio1 (miso) / ce1 while uio[0] strobes
 //                          |                      3 | sclk
-//                          |                      4 | scl / rx  / portc_io[0]
-//                          |                      5 | sda / tx  / portc_io[1]
-//                          |                      6 | scl / dq3 / portc_io[2] / rx
-//                          |                      7 | sda / dp4 / portc_io[3]
+//                          |                      4 | portc_io[0] / scl / sio2 (psram_mod) / ce1 / debug rx
+//                          |                      5 | portc_io[1] / sda / sio3 (psram_mod) / debug tx
+//                          |                      6 | scl / portc_io[2] / sio2 / ce1 (psram_mod) / debug rx
+//                          |                      7 | sda / portc_io[3] / sio3
 //                          |                        |
 //                          +------------------------+
 //
+//   uo: output mux 0 (the defaults: baud_ref on uo[0], the debug UART's tx on
+//       uo[4] with rx_sel 1, the SPI master's CS1 on uo[7]) and mux 1 (Port B)
+//       shown; muxes 2 and 3 (UART2, Timer 3, the SPI master, the TTLC and
+//       WS2812B pins) are in lisa_io_mux.v
+//   uio[3:0]: the QSPI bus (lisa_qqspi.v's sio0-sio3 are the four data lines).
+//       In io mux mode 3 of uio[7] (the custom Pmod) uio[0] is the CE latch
+//       strobe and uio[1] / uio[2] carry ce0 / ce1 while it is active
+//   uio[7:4] (debug register 0x1c [7:0], two mode bits a pin; psram_mod = 0x1c
+//       bit 10, the Tiny Tapeout QSPI Pmod):
+//       mode 0: uio[4] / uio[5] inputs (not driven), uio[6] scl, uio[7] sda
+//       mode 1: portc_io[0..3]
+//       mode 2: uio[4] scl, uio[5] sda, uio[6] sio2, uio[7] sio3; with psram_mod
+//               uio[4] sio2, uio[5] sio3, uio[6] ce1, uio[7] driven high
+//       mode 3: uio[4] ce1, uio[5] low, uio[6] sio2, uio[7] sio3
+//       the debug UART's rx_sel 2 / 3 take uio[5] as its tx and uio[6] / uio[4]
+//       as its rx (inputs) over the mode
 //
 //   ui: Sampled at reset
 //      7: HIGH to sample ui[6:0] as BAUD divider at reset and disable AutoBaud

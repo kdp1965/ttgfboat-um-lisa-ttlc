@@ -56,17 +56,20 @@ module ttlc_io
    output wire          ttlc_int,
 
    // The LISA core's byte port (RESPIN 30, lisa_ttlcio.v): byte n of
-   // read_values, and writes to the output (bytes 0-5) and storage (12-15)
-   // bytes - the ICU's write of a bit in the same clock wins that bit
+   // read_values, and writes to the output (bytes 0-5) and storage (12-15;
+   // 20-23 only with TTLC_STORAGE64) bytes - the ICU's write of a bit in
+   // the same clock wins that bit
    input  wire [4:0]    lisa_idx,
    input  wire [7:0]    lisa_wdata,
    input  wire          lisa_we,
    output wire [7:0]    lisa_rdata
 );
 
-   // Internal memory for temporary storage and output register: 64 bits
-   // since RESPIN 31 - bits 0-31 at addresses 96-127 as before, bits 32-63
-   // at 160-191 (a block of 32 above the constants: one compare decodes it)
+   // Internal memory for temporary storage and output register: bits 0-31
+   // at addresses 96-127 as before; with TTLC_STORAGE64 (the sky130 chips,
+   // RESPIN 31) bits 32-63 at 160-191 too (a block of 32 above the
+   // constants: one compare decodes it).  Without it - this chip, 32 bits -
+   // stor_hi is a constant 0: 160-191 read 0 and writes there are dropped
 `ifdef WANT_TTLC
    reg  [31:0]   stor_lo;                 // bits 0-31
  `ifdef TTLC_STORAGE64
@@ -81,7 +84,8 @@ module ttlc_io
 
    // A large vector that contains all read back values: 0-47 the outputs,
    // 48-95 the inputs, 96-127 storage 0-31, 128-135 port_in, 136 RR, 137 0,
-   // 138 1, 139-159 0, 160-191 storage 32-63; above 191 reads 0
+   // 138 1, 139-159 0, 160-191 storage 32-63 with TTLC_STORAGE64 (else 0);
+   // above 191 reads 0
    wire [191:0] read_values;
    wire [255:0] read_all;
 
@@ -93,7 +97,8 @@ module ttlc_io
    assign ttlc_int = temp_storage[8];
 
    // The core's view: read_values a byte at a time, 24 bytes (18-19 read 0,
-   // 20-23 the storage's bits 32-63; an index written past 23 reads 0)
+   // 20-23 the storage's bits 32-63 with TTLC_STORAGE64, else 0; an index
+   // written past 23 reads 0)
    assign lisa_rdata = read_all[{lisa_idx, 3'b000} +: 8];
 
    // Continuous assignment to data_out using bit slicing
@@ -136,9 +141,10 @@ module ttlc_io
                output_pins[address[5:0]] <= data_in;
 `ifdef WANT_TTLC
 
-            // Writing to temp_storage: 96-127 bits 0-31, 160-191 bits
-            // 32-63 (until RESPIN 31 address[6] & address[5], which also
-            // took 224-255 as aliases of 96-127)
+            // Writing to temp_storage: 96-127 bits 0-31, and with
+            // TTLC_STORAGE64 160-191 bits 32-63 - without it a write there
+            // is dropped (until RESPIN 31 address[6] & address[5], which
+            // also took 224-255 as aliases of 96-127)
             else if (address[7:5] == 3'b011)
                stor_lo[address[4:0]] <= data_in;
  `ifdef TTLC_STORAGE64

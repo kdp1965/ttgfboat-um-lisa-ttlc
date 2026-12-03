@@ -26,16 +26,18 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
 
 
-The TTLC's I/O vector (ttlc_io.v: the 48 outputs, the 48 inputs, the 64
+The TTLC's I/O vector (ttlc_io.v: the 48 outputs, the 48 inputs, the
 storage bits, port_in, RR and the constants) as 24 bytes to the LISA core,
 byte n = bits 8n+7..8n, through an index and a data register,
 and a scan of the 74HC595 / 74HC165 chains the core can start itself:
 
    0x2C  TIDX    the byte index, 0-23 (r/w)
    0x2D  TDATA   read: byte TIDX; write: byte TIDX of the outputs (0-5)
-                 or of the storage bits (12-15: bits 0-31, 20-23: bits
-                 32-63, RESPIN 31), others ignored; a read or a write moves
-                 TIDX to the next byte (23 wraps to 0)
+                 or of the storage bits (12-15: bits 0-31; the sky130
+                 chips' bits 32-63 at 20-23, RESPIN 31, are not on this
+                 chip - ttlc_io.v's TTLC_STORAGE64 is undefined - so 20-23
+                 read 0 and writes to them are dropped), others ignored; a
+                 read or a write moves TIDX to the next byte (23 wraps to 0)
    0x2E  TCTRL   write: [0] START a scan (and clear DONE)
                  read:  [0] BUSY, [1] DONE (a scan has ended since the
                  last read: cleared by the read), [2] START pending,

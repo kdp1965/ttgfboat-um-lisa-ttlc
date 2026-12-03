@@ -29,7 +29,8 @@ A watchdog: once enabled it must be kicked within the timeout, or it resets
 the LISA core and the peripherals (lisa_periph.v; not itself, the debug
 registers or the QSPI configuration, so the program restarts from address
 0 the way the debugger's reset restarts it).  The timeout is (TIMEOUT + 1)
-x 2^(16 + SCALE) clocks: at 50 MHz 1.3 ms to 43 s.  After it fires EN is
+x 2^(16 + SCALE) clocks: at this chip's 22.2 MHz clock (45 ns, info.yaml)
+2.9 ms to 97 s (1.3 ms to 43 s at the sky130 chips' 50 MHz).  After it fires EN is
 clear and WDRST set, so a program can tell a watchdog restart from a
 power-on one and choose to enable it again.
 

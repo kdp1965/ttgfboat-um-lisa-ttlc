@@ -26,8 +26,9 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
 
 
-A free-running 32-bit count of clocks, for timing and profiling: at
-50 MHz it wraps every 86 s.  Reading the low byte latches the upper three,
+A free-running 32-bit count of clocks, for timing and profiling: at this
+chip's 22.2 MHz clock (45 ns, info.yaml) it wraps every 193 s (86 s at the
+sky130 chips' 50 MHz).  Reading the low byte latches the upper three,
 so the four reads are one value; a write to the low byte clears it.
 
    0x48  CYC0   bits 7:0 (a read latches 31:8; a write clears the counter)

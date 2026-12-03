@@ -54,29 +54,38 @@ Address Map:
    0x09:       Pre Divisor High
    0x0A:       Divisor Low
    0x0B:       Divisor High
-   0x0C:       Control / Status
-   0x0D:       Timer tick
+   0x0C:       Control / Status: [0] enable (r/w), [7] rollover (a read of
+               0x0C or a write of 0x0D clears it)
+   0x0D:       Timer tick (a write loads it and restarts the period)
 
    Interrupt
    =========
-   0x0E:       Interrupt Enable Register
-   0x0F:       Interrupt Status/ACK Register
+   0x0E:       INT_ENABLE: bit n enables source n of INT_STATUS (Timer 3,
+               source 8, is gated by its own IE at 0x3E instead)
+   0x0F:       INT_STATUS: read {7 SPI, 6 I2C, 5 TTLC toggle (or the WS2812B
+               driver while its IE is set), 4 PORT A, 3 UART2, 2 UART1,
+               1 Timer 2, 0 Timer 1}; a 1 written to bit 0, 1, 4 or 5 clears
+               that latched request (the UARTs' are levels: a write to bits
+               2 / 3 does nothing, RESPIN 25)
 
    UART
    ====
-   0x10:       TX/RX register
-   0x11:       Status register: bit 0 RX data available, 1 TX buffer empty,
+   0x10:       UART1 TX (write) / RX (read) data
+   0x11:       UART1 status: bit 0 RX data available, 1 TX buffer empty,
                2 RX overrun (a byte arrived with the 8-byte FIFO full; sticky until it is read empty)
-   0x12:       UART2 TX/RX register
-   0x13:       UART2 status: bits 0-1 as 0x11, 2 autobaud disable (r/w), 3 RX overrun
-   0x1E:       UART2 baud divisor (write): a bit is 32 x (d + 1) clocks
-   0x14:       UART interrupt enables
-
-   BANKS (revision 2, RESPIN 22)
-   =============================
-   0x15:       Code bank  [5:0]: fetches above word 0x4000             (reset 1)
-   0x16:       Data bank  [3:0]: IX-relative and debugger accesses above 0x4000 (reset 1)
-   0x17:       Stack bank [3:0]: SP-relative accesses above 0x4000     (reset 1)
+   0x12:       UART2 TX / RX data
+   0x13:       UART2 status: bits 0-1 as 0x11, 3 RX overrun; bit 2 is a flop
+               that reads back as written (the UART2 autobaud it disabled is
+               not on this chip, lisa_uart.v: the bit has no effect)
+   0x14:       UART interrupt enables: [0] UART1 RX, [1] UART1 TX, [2] UART2
+               RX, [3] UART2 TX (bits 7:4 read 0)
+   0x15:       CB [6:0]: the code bank, 128 banks of 16K words (RESPIN 22,
+               REV3.md; reset 1, bit 7 reads 0): fetches above word 0x4000
+               come from it; call ix / jmp ix / ret / rets load it from the
+               pointer or the return address.  Revision 2's data and stack
+               banks (0x16, 0x17) are gone - the data space is flat - and
+               those addresses read 0
+   0x1E:       UART2 baud divisor (write only, reads 0): a bit is 32 x (d + 1) clocks
 
    TIMER2
    =====
@@ -138,8 +147,11 @@ Address Map:
    ========
    0x2C:       TIDX: the byte of the TTLC's I/O vector, 0-23
    0x2D:       TDATA: byte TIDX (outputs 0-5, inputs 6-11, storage 12-15,
-               port_in 16, {RR, 0, 1} 17, 0 18-19, storage 20-23 - RESPIN 31);
-               writes to 0-5, 12-15 and 20-23; TIDX + 1
+               port_in 16, {RR, 0, 1} 17, 0 18-23: the sky130 chips' storage
+               bits 32-63 at 20-23 are not on this chip - ttlc_io.v's
+               TTLC_STORAGE64 is undefined, 32 storage bits - so those bytes
+               read 0 and writes to them are dropped); writes to 0-5 and
+               12-15; TIDX + 1
    0x2E:       TCTRL: write [0] START a scan; read BUSY, DONE, PEND, TTLC_WAIT, OWNED
 
 ==========================================================================================

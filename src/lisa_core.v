@@ -54,7 +54,7 @@ Uses a 14 (or 16) bit program word.  Shown is the 14-bit version.  For 16-bit, e
     10 0010 10110100   cpx  ra              Compare ix and ra
     10 0010 10110110   cpx  sp              Compare ix and sp
                                             
-    10 0001 siiiiiii   mulu  [ix/sp+imm7]   {dstack[0] , a} <= a * M[ix/sp+#imm7]
+    10 0001 siiiiiii   mulu  [ix/sp+imm7]   a <= (a * M[ix/sp+#imm7])[15:8], the product signed if amode[1]
     10 0100 iiiiiiii   adc #imm8            a <= a + imm8 + c, c and z set appropriately
     10 0101 iiiiiiii   ads #imm8            sp <= sp + signed(imm8)
     10 0110 iiiiiiii   adx #imm8            ix <= ix + signed(imm8)
@@ -67,7 +67,7 @@ Uses a 14 (or 16) bit program word.  Shown is the 14-bit version.  For 16-bit, e
     10 1000 000010ii   shl16                {a,temp} <<= 1
     10 1000 000011ii   shr16                {a,temp} >>= 1
     10 1000 000001ux   txa                  Transfer IX[7:0]/IX[14:8] to A based on u
-    10 1000 00010bbb   btst  a,#b           Bit test:  c = a[#b] 
+    10 1000 00010bbb   btst  a,#b           Bit test:  z = a[#b] (c unchanged)
     10 1000 000110cb   ldz                  Load zflag: Complement if C, otherwise zflag = b
     10 1000 00011100   nop
     10 1000 00011101   notz
@@ -79,11 +79,11 @@ Uses a 14 (or 16) bit program word.  Shown is the 14-bit version.  For 16-bit, e
     10 1000 01001000   ldirq                A <= {irq_z, irq_c}
     10 1000 01001001   stirq                {irq_z, irq_c} <= A
     10 1000 01010000mm amode                Set arithemetc mode ([signed:shift])
-    10 1000 01010010xx ldamode              A <= amode
-    10 1000 01010011xx ldamode              lda (ix++)
-    10 1000 01011000   sra                  Save Return Address: M[sp-1] <= ra[7:0], M[sp-2] <= {cond, ra[14:8]}, sp -= 2
-    10 1000 01011001   lra                  Load Return Address: {cond, ra[14:8]} <= M[sp], ra[7:0] <= M[sp+1], sp += 2
-    10 1000 01011010   push ix              Push ix to stack (as sra: ix[7:0] at sp-1, {ix_cond, ix[14:8]} at sp-2)
+    10 1000 01010010xx ldamode              A <= {ie, amode}
+    10 1000 01010011xx lda (ix++)           A <= the byte at IX of code space (word IX[15:1] of bank IX[22:16]), ix++ (REV3.md)
+    10 1000 01011000   sra                  Save Return Address, 3 bytes (REV3.md): M[sp-1] <= ra[7:0], M[sp-2] <= ra[15:8], M[sp-3] <= {cond, ra[22:16]}, sp -= 3
+    10 1000 01011001   lra                  Load Return Address: {cond, ra[22:16]} <= M[sp], ra[15:8] <= M[sp+1], ra[7:0] <= M[sp+2], sp += 3
+    10 1000 01011010   push ix              Push ix to stack (as sra: ix[7:0] at sp-1, ix[15:8] at sp-2, {ix_cond, ix[22:16]} at sp-3)
     10 1000 01011011   pop ix               Pop ix from stack (as lra)
     10 1000 01011100   lddiv                Load dividend from stack: ra[7:0]<=n(sp) (n in the 2nd word) ix[7:0]<=a
     10 1000 01011101   divc                 Chained divide step: {ix, a} / the last divisor; a <= the quotient byte, ix <= the remainder (RESPIN 27)
@@ -101,7 +101,8 @@ Uses a 14 (or 16) bit program word.  Shown is the 14-bit version.  For 16-bit, e
     10 1000 110001dv   rem                  Do signed/unsigned remainder (depending on amode[1])
     10 1001 xxxxxxxx   cpi   a,#imm8        Compare A with immediate data, signed/unsigned depending on amode[1]
 
-  Floating Point ops
+  Floating Point ops (the BF16 unit, WANT_BF16: undefined on the GF180 chip, so none of
+  these words is decoded here and the debugger's 0x30-0x34 read 0)
     10 1000 01111000 0h tfa                 Transfer facc (half) to acc
     10 1000 01111000 1h taf                 Transfer a to facc (half)
 
@@ -110,40 +111,41 @@ Uses a 14 (or 16) bit program word.  Shown is the 14-bit version.  For 16-bit, e
     10 1000 01111011 ff fneg                Negate fx.  Result in fx
     10 1000 01111100 ff fswqp               Swap facc and fx.
     10 1000 01111101 ff fcmp                Compare facc and fx
-    10 1000 01111110 ff fdiv                Divide facc / fx (reserved for future, not implemented yet)
+    10 1000 01111110 ff fdiv                Divide facc / fx (the lampFPU divider, a 2-cycle op)
     10 1000 1100100000  itof                Convert 16-bit facc to bfloat facc
-    10 1000 1100100001  ftoi                Convert 16-bit facc to bfloat facc
+    10 1000 1100100001  ftoi                Convert bfloat facc to a 16-bit integer facc
     10 1000 1100100010  fclr                facc <= 0
 
   Relative branch
-    10 101b bbbbbbbb   bz    #imm9          Branch (+255 / -256) if zflag == 0
+    10 101b bbbbbbbb   bnz   #imm9          Branch (+255 / -256) if zflag == 0
     10 110b bbbbbbbb   br    #imm9          Branch (+255 / -256)
-    10 111b bbbbbbbb   bnz   #imm9          Branch (+255 / -256) if zflag != 0
+    10 111b bbbbbbbb   bz    #imm9          Branch (+255 / -256) if zflag == 1
 
   Indirect, Arithmetic and logical ops
-    11 0000 siiiiiii   add   a,[ix/sp+#imm7]    Unsigned add:  a <= a + M[ix/sp+#imm7] + c
-    11 0001 siiiiiii   mul   [ix/sp+imm7]       {dstack[0] , a} <= a * M[ix/sp+#imm7]
+    11 0000 siiiiiii   add   a,[ix/sp+#imm7]    Unsigned add:  a <= a + M[ix/sp+#imm7] (no carry in, by design; c = the carry out)
+    11 0001 siiiiiii   mul   [ix/sp+imm7]       a <= (a * M[ix/sp+#imm7])[7:0], the product signed if amode[1]
     11 0010 siiiiiii   sub   a,[ix/sp+#imm7]    Unsigned subtract  a <= a - M[ix/sp+#imm7] - c
     11 0011 0iiiiiii   ldxx  #imm7              ix <= M[sp + #imm7]
     11 0011 1iiiiiii   stxx  #imm7              M[sp + #imm7] <= ix
     11 0100 siiiiiii   and   a,[ix/sp+#imm7]
     11 0101 iiiiiiii   andi  a,#imm8            a <= a AND #imm7
     11 0110 siiiiiii   or    a,[ix/sp+#imm7]
-    11 0111 piiiiiii   swapi a,[#imm8]          a <=> mem[#imm7]
+    11 0111 piiiiiii   swapi a,[#imm8]          a <=> mem[#imm7] (p as lda)
     11 1000 siiiiiii   xor   a,[ix/sp+#imm7]
     11 1001 siiiiiii   inx   #imm7(ix/sp)       M[ix/sp + #imm7]++
     11 1010 siiiiiii   cmp   a,[ix/sp+#imm7]    Unsigned compare: c = a<M[ix+#imm7], z = a==M[ix+#imm7]
     11 1011 siiiiiii   swap  a,[ix/sp+#imm7]    a <=> mem[ix+#imm7]
     11 1100 siiiiiii   ldax  [ix/sp+imm7]       a <= mem[ix+#imm7]
-    11 1101 piiiiiii   lda   [imm8]             a <= mem[#imm7], p specifies upper 128 or lower 128 bytes
+    11 1101 piiiiiii   lda   [imm8]             a <= mem[#imm7], p = 1: a peripheral register (d_periph, lisa_periph.v) instead of data memory
     11 1110 siiiiiii   stax  [ix/sp+imm7]       M[ix+#imm7] <= a
-    11 1111 piiiiiii   sta   [imm8]             M[ix+#imm7] <= a
+    11 1111 piiiiiii   sta   [imm8]             mem[#imm7] <= a (p as lda)
 
-  States
-    00  Fetch Instruction
-    01  Decode
-    10  Execute / increment PC
-    11  Stage 2 execute for 2-cycle opcodes
+  States (state[2:0])
+    000  Fetch Instruction
+    001  Predecode
+    010  Decode
+    011  Execute / increment PC
+    100  Stage 2 execute for 2-cycle opcodes
 
   Signed Comparisions:
     acc      cmp(b)    unsigned   cflag   signed    inverted
